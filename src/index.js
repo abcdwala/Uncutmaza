@@ -5,7 +5,7 @@ import { errorResponse, isValidUuid, jsonResponse, sanitizeText } from './utils.
 import { registerAuthRoutes } from './auth.js';
 import { registerSeriesRoutes } from './series.js';
 import { registerAdminRoutes } from './admin.js';
-import { registerTelegramRoutes } from './telegram.js';
+import { notifyTelegramAdmins, registerTelegramRoutes } from './telegram.js';
 import { runSitemapSync } from './sitemap.js';
 
 const router = new Router();
@@ -623,6 +623,10 @@ export default {
           const db = createDb(env);
           const origin = env.SITE_URL ? env.SITE_URL.replace(/\/+$/, '') : 'https://uncutmoza.com';
           const syncRes = await runSitemapSync(db, { force: false, origin });
+          if (syncRes?.imported > 0) {
+            const safeSummary = String(syncRes.summary || '').replace(/([_*`\[])/g, '\\$1');
+            await notifyTelegramAdmins(env, `🔄 *Auto-Sync Update*\n${safeSummary}`);
+          }
           console.log('Scheduled sitemap sync:', syncRes);
         } catch (err) {
           console.error('Scheduled cron error:', err);
