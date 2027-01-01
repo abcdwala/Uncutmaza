@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DMCA &amp; Content Removal — UncutMoza</title>
+  <meta name="description" content="Submit a DMCA takedown or content removal request to UncutMoza." />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg" />
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container" style="max-width:640px;margin:32px auto;">
+    <div class="card">
+      <span class="badge badge-danger" style="margin-bottom:10px;">DMCA &amp; COMPLIANCE</span>
+      <h1 style="margin-bottom:8px;">Content Removal Request</h1>
+      <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:18px;">
+        UncutMoza respects intellectual property rights and strictly prohibits non-consensual or underage material. Submit a removal notice below for immediate review.
+      </p>
+
+      <form id="contact-form">
+        <div class="form-group">
+          <label class="form-label" for="contact-email">Your Contact Email</label>
+          <input id="contact-email" type="email" class="form-control" required placeholder="legal@example.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="contact-type">Reason</label>
+          <select id="contact-type" class="form-control">
+            <option value="copyright">DMCA / Copyright Infringement</option>
+            <option value="removal_request">Privacy / Consent Removal</option>
+            <option value="non_consensual">Non-Consensual Material</option>
+            <option value="underage_concern">Underage Concern (Immediate Priority)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="contact-subject">Web Series Title or Exact URL</label>
+          <input id="contact-subject" type="text" class="form-control" required minlength="3" placeholder="Paste full URL or series title" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="contact-details">Details &amp; Ownership Statement</label>
+          <textarea id="contact-details" class="form-control" required minlength="8"></textarea>
+        </div>
+        <button type="submit" class="btn btn-danger" style="width:100%;">Submit Takedown Request</button>
+      </form>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <nav id="mobile-bottom-nav"></nav>
+
+  <script type="module">
+    import { initContactPage } from '/assets/js/account-ui.js';
+    initContactPage('copyright');
+  </script>
+</body>
+</html>
