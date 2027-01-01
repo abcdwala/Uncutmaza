@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="posterBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060609"/>
+      <stop offset="55%" stop-color="#14070f"/>
+      <stop offset="100%" stop-color="#240814"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff1e42" stop-opacity="0.42"/>
+      <stop offset="60%" stop-color="#ff6b00" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#060609" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ladyGrad" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ff264e"/>
+      <stop offset="50%" stop-color="#d90429"/>
+      <stop offset="100%" stop-color="#1a050d"/>
+    </linearGradient>
+    <linearGradient id="goldRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffb703"/>
+      <stop offset="50%" stop-color="#ff2a54"/>
+      <stop offset="100%" stop-color="#ff6b00"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#posterBg)"/>
+  <circle cx="930" cy="300" r="300" fill="url(#aura)"/>
+
+  <!-- Classical graceful feminine web-series silhouette -->
+  <path d="M935 72c48 4 86 38 102 84 14 40 8 88 26 135 20 52 54 98 52 170-1 65-22 124-38 169H718c8-56 32-112 68-158 34-44 64-82 54-126-7-30-28-46-46-54-18-8-22-22-12-34 8-10 4-22-8-30-10-7-10-18 2-28 12-10 10-26 2-38-6-10 2-24 20-34 30-17 78-60 137-56z" fill="url(#ladyGrad)" stroke="url(#goldRim)" stroke-width="3.5"/>
+  <!-- Hair flow & golden earring detail -->
+  <path d="M920 112c38 12 65 44 74 90 10 48-6 105 18 165" fill="none" stroke="#ffb703" stroke-width="2.2" opacity="0.55"/>
+  <circle cx="888" cy="222" r="7" fill="#ffb703" opacity="0.9"/>
+  <path d="M888 231c-4 10-4 18 0 24 4-6 4-14 0-24z" fill="#ffb703" opacity="0.85"/>
+
+  <!-- Left side UncutMoza Branding -->
+  <rect x="82" y="165" width="76" height="76" rx="18" fill="url(#goldRim)"/>
+  <polygon points="110,185 138,203 110,221" fill="#ffffff"/>
+  <text x="176" y="223" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="70" font-weight="900" letter-spacing="-1" fill="#ffffff">Uncut<tspan fill="url(#goldRim)">Moza</tspan></text>
+
+  <text x="84" y="295" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="30" font-weight="700" fill="#f3f4f6">Desi Uncut Web Series • Ullu &amp; Hot Originals</text>
+  <text x="84" y="342" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="24" font-weight="500" fill="#cbd5e1">All Episodes in One Place • Watch &amp; Download Free HD</text>
+
+  <rect x="84" y="392" width="320" height="54" rx="27" fill="url(#goldRim)"/>
+  <text x="122" y="427" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" fill="#ffffff">▶ STREAM FREE NOW</text>
+</svg>
