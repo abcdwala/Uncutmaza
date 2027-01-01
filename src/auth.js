@@ -3,7 +3,26 @@ import { requireAuth } from './security.js';
 
 async function syncOwnerRoleIfMatched(db, env, user, profile) {
   const ownerEmail = String(env.OWNER_EMAIL || '').trim().toLowerCase();
-  if (ownerEmail && user?.email && user.email.toLowerCase() === ownerEmail && profile && profile.role !== 'owner') {
+  const userEmail = String(user?.email || '').trim().toLowerCase();
+  if (!ownerEmail || !userEmail || userEmail !== ownerEmail) return profile;
+
+  if (!profile) {
+    const uname = `owner_${String(user.id || '').replace(/-/g, '').slice(0, 8)}`;
+    const { data } = await db.upsert(
+      'profiles',
+      {
+        id: user.id,
+        username: uname,
+        display_name: 'Owner',
+        email: userEmail,
+        role: 'owner',
+      },
+      'id'
+    );
+    return data?.[0] || profile;
+  }
+
+  if (profile.role !== 'owner') {
     const { data } = await db.update('profiles', { id: `eq.${user.id}` }, { role: 'owner' });
     if (data?.[0]) return data[0];
   }
@@ -21,8 +40,11 @@ function buildPermissions(profile) {
 }
 
 export function registerAuthRoutes(router) {
-  // POST /api/auth/login
   router.post('/api/auth/login', async (request, ctx) => {
+    if (!ctx.db.url || !ctx.db.anonKey) {
+      return errorResponse('Server missing SUPABASE_URL or SUPABASE_ANON_KEY in Cloudflare Variables.', 500, 'CONFIG_ERROR');
+    }
+
     const body = await readJson(request);
     if (!body) return errorResponse('Invalid JSON payload.');
 
@@ -41,7 +63,8 @@ export function registerAuthRoutes(router) {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) {
-      return errorResponse(data.error_description || data.msg || 'Invalid email or password.', 401, 'AUTH_FAILED');
+      const exactErr = data.error_description || data.msg || data.message || data.error || 'Invalid email or password.';
+      return errorResponse(exactErr, 401, 'AUTH_FAILED');
     }
 
     let { data: profile } = await ctx.db.selectOne('profiles', {
@@ -66,7 +89,6 @@ export function registerAuthRoutes(router) {
     });
   });
 
-  // POST /api/auth/register
   router.post('/api/auth/register', async (request, ctx) => {
     const body = await readJson(request);
     if (!body) return errorResponse('Invalid JSON payload.');
@@ -105,18 +127,17 @@ export function registerAuthRoutes(router) {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return errorResponse(data.msg || data.error_description || 'Registration failed.', 400);
+      return errorResponse(data.msg || data.error_description || data.message || 'Registration failed.', 400);
     }
 
     return jsonResponse({
       ok: true,
       user: data.user || data,
       session: data.access_token ? data : null,
-      message: data.access_token ? 'Account created!' : 'Account created! Please verify your email or login.',
+      message: data.access_token ? 'Account created!' : 'Account created!',
     });
   });
 
-  // POST /api/auth/refresh
   router.post('/api/auth/refresh', async (request, ctx) => {
     const body = await readJson(request);
     const refreshToken = String(body?.refresh_token || '');
@@ -146,7 +167,6 @@ export function registerAuthRoutes(router) {
     });
   });
 
-  // GET /api/auth/me
   router.get('/api/auth/me', async (_request, ctx) => {
     const err = requireAuth(ctx);
     if (err) return err;
