@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All Uncut Web Series &amp; Full Episodes — UncutMoza</title>
+  <meta name="description" content="Browse and filter all free Desi uncut web series, Ullu web series, PrimeShots, and hot originals with all episodes in one place on UncutMoza." />
+  <meta name="keywords" content="UncutMoza Web Series, Hindi Uncut Series, Ullu Series, PrimeShots, Full Episodes Free" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="rating" content="adult" />
+  <meta name="theme-color" content="#060609" />
+  <link rel="canonical" href="/videos" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg" />
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container" style="margin-top:12px;">
+    <nav id="videos-breadcrumb" class="breadcrumb-nav" aria-label="Breadcrumb"></nav>
+
+    <div class="section-header" style="margin-top:0;">
+      <h1 class="section-title">🎬 All Web Series</h1>
+    </div>
+
+    <div class="filter-bar">
+      <input id="filter-q" type="search" class="form-control" placeholder="Search series, actress, OTT..." />
+      <select id="filter-category" class="form-control">
+        <option value="">All Categories</option>
+      </select>
+      <select id="filter-ott" class="form-control">
+        <option value="">All OTT Networks</option>
+        <option value="Ullu">Ullu</option>
+        <option value="PrimeShots">PrimeShots</option>
+        <option value="AltBalaji">AltBalaji</option>
+        <option value="Nuefliks">Nuefliks</option>
+        <option value="Kooku">Kooku</option>
+        <option value="MoodX">MoodX</option>
+        <option value="HotHit">HotHit</option>
+        <option value="Voovi">Voovi</option>
+      </select>
+      <select id="filter-sort" class="form-control">
+        <option value="newest">Newest</option>
+        <option value="popular">Most Viewed</option>
+        <option value="liked">Most Liked</option>
+      </select>
+      <button id="filter-apply-btn" class="btn btn-primary">Filter</button>
+    </div>
+
+    <div id="videos-grid" class="video-grid"></div>
+    <div id="ad-slot-infeed" class="hidden" style="margin:20px 0;text-align:center;"></div>
+    <div id="videos-pagination" class="pagination"></div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <nav id="mobile-bottom-nav"></nav>
+
+  <script type="module">
+    import { initBrowsePage } from '/assets/js/series-ui.js';
+    initBrowsePage();
+  </script>
+</body>
+</html>
