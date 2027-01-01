@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watch Web Series Online Free — UncutMoza</title>
+  <meta name="description" content="Watch and download all episodes of uncut Hindi web series free in HD on UncutMoza." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1" />
+  <meta name="rating" content="adult" />
+  <meta name="theme-color" content="#060609" />
+  <meta property="og:site_name" content="UncutMoza" />
+  <meta property="og:type" content="video.episode" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg" />
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container" style="margin-top:10px;">
+    <nav id="watch-breadcrumb" class="breadcrumb-nav" aria-label="Breadcrumb"></nav>
+
+    <div id="ad-slot-player-top" class="hidden" style="margin:8px 0 12px;text-align:center;"></div>
+
+    <div id="player-container">
+      <div class="skeleton player-shell"></div>
+    </div>
+
+    <div id="ad-slot-player-bottom" class="hidden" style="margin:12px 0;text-align:center;"></div>
+
+    <div id="watch-episodes-bar" class="card hidden" style="margin-top:12px;padding:14px;"></div>
+
+    <div id="ad-slot-download" class="hidden" style="margin:12px 0;text-align:center;"></div>
+
+    <div class="watch-layout">
+      <div>
+        <h1 id="watch-title" style="font-size:1.34rem;margin-bottom:10px;">Loading series...</h1>
+        <div id="watch-meta" style="margin-bottom:14px;"></div>
+        <div class="card">
+          <h2 style="font-size:1rem;margin-bottom:8px;">Story &amp; Series Info</h2>
+          <p id="watch-desc" style="color:var(--text-secondary);white-space:pre-line;margin-bottom:14px;"></p>
+          <div id="watch-extra-info" style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+          <div id="watch-tags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+      </div>
+
+      <aside>
+        <h2 style="font-size:1.05rem;margin-bottom:12px;">More Uncut Web Series</h2>
+        <div id="related-series" class="video-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;"></div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="report-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 style="margin-bottom:8px;">🚩 Report / DMCA Takedown</h2>
+      <p style="color:var(--text-secondary);font-size:0.86rem;margin-bottom:14px;">
+        Report broken episode links, copyright/DMCA notices, or prohibited material immediately.
+      </p>
+      <form id="series-report-form">
+        <div class="form-group">
+          <label class="form-label" for="rep-type">Reason</label>
+          <select id="rep-type" class="form-control">
+            <option value="broken_link">Broken Episode Link</option>
+            <option value="copyright">DMCA / Copyright Takedown</option>
+            <option value="non_consensual">Non-Consensual Content</option>
+            <option value="underage_concern">Underage Concern (Urgent)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rep-email">Email (Optional)</label>
+          <input id="rep-email" type="email" class="form-control" placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rep-details">Details</label>
+          <textarea id="rep-details" class="form-control" required minlength="8" placeholder="Describe the issue..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button type="submit" class="btn btn-danger" style="flex:1;">Submit Report</button>
+          <button type="button" id="close-report-btn" class="btn btn-secondary">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer id="site-footer"></footer>
+  <nav id="mobile-bottom-nav"></nav>
+
+  <script type="module">
+    import { initWatchPage } from '/assets/js/watch-ui.js';
+    initWatchPage();
+  </script>
+</body>
+</html>
