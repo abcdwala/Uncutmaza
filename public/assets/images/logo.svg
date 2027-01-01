@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 52">
+  <defs>
+    <linearGradient id="umLogoGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff264e"/>
+      <stop offset="55%" stop-color="#ff5e1a"/>
+      <stop offset="100%" stop-color="#ffb703"/>
+    </linearGradient>
+    <linearGradient id="umBadgeBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#170710"/>
+      <stop offset="100%" stop-color="#2c0918"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="5" width="42" height="42" rx="12" fill="url(#umBadgeBg)" stroke="url(#umLogoGrad)" stroke-width="2"/>
+  <path d="M24 12c4.5 0 8 3 9.5 7 1.3 4 0 8.5 2 13 1.2 3.2 2.4 6 2 10H13c1-4.8 3.5-8.2 6.2-11 2-2.2 2-4.8.6-6.2-2-.8-3.4-2-2.6-3.4.6-.9 0-2-.8-2.6-.7-.6-.6-2 .8-2.8 1-.8.8-2 1.4-3.2 1.3-1.4 3.4-.8 5.4-.8z" fill="url(#umLogoGrad)"/>
+  <circle cx="23.5" cy="20.5" r="1.2" fill="#170710"/>
+  <circle cx="35" cy="38" r="7" fill="#09090d" stroke="#ff264e" stroke-width="1.3"/>
+  <polygon points="33,34.5 39,38 33,41.5" fill="#ff264e"/>
+  <text x="54" y="34" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="27" font-weight="900" letter-spacing="-0.6" fill="#ffffff">Uncut<tspan fill="url(#umLogoGrad)">Moza</tspan></text>
+</svg>
