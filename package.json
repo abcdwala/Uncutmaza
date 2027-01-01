@@ -1,7 +1,7 @@
 {
   "name": "uncutmoza",
-  "version": "2.0.0",
-  "description": "UncutMoza — Free Desi & Uncut Web Series Streaming Platform on Cloudflare Workers, Supabase & Telegram Bot",
+  "version": "1.0.0",
+  "description": "UncutMoza — Free Uncut Web Series Streaming & Download Platform on Cloudflare Workers, Supabase, and Telegram Bot API",
   "private": true,
   "type": "module",
   "scripts": {
