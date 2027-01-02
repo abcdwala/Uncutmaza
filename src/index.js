@@ -3,9 +3,12 @@ import { createDb } from './database.js';
 import { authenticateRequest, getCorsHeaders, withSecurityHeaders } from './security.js';
 import { errorResponse, isValidUuid, jsonResponse, sanitizeText } from './utils.js';
 import { registerAuthRoutes } from './auth.js';
-import { registerSeriesRoutes } from './series.js';
+import { registerUserRoutes } from './users.js';
+import { registerVideoRoutes } from './videos.js';
+import { registerPremiumRoutes } from './premium.js';
+import { registerPaymentRoutes } from './payments.js';
 import { registerAdminRoutes } from './admin.js';
-import { notifyTelegramAdmins, registerTelegramRoutes } from './telegram.js';
+import { registerTelegramRoutes } from './telegram.js';
 import { runSitemapSync } from './sitemap.js';
 
 const router = new Router();
@@ -36,40 +39,46 @@ function escapeAttr(str) {
     .replace(/>/g, '&gt;');
 }
 
-function formatViewsCompact(n) {
-  const num = Number(n || 0);
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(num);
+function formatDur(seconds) {
+  const s = Number(seconds || 0);
+  if (!s) return 'HD';
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-function renderSsrSeriesCard(s, idx = 99) {
-  const eps = Array.isArray(s.episodes) ? s.episodes : [];
-  const epCount = eps.length > 0 ? eps.length : 1;
-  const epBadge = epCount > 1 ? `EP 1-${epCount}` : 'Full HD';
-  const ottLabel = s.ott_network || s.categories?.name || 'UncutMoza';
-  const safeThumb = escapeHtml(s.thumbnail_url || '/assets/images/og-cover.svg');
+function renderSsrVideoCard(v, idx = 99) {
+  const isPrem = v.access_level === 'premium';
+  const vipBadge = isPrem ? '<span class="badge badge-premium video-badge-tl">💎 VIP</span>' : '';
+  const parts = Array.isArray(v.parts) ? v.parts : [];
+  const partsChip = parts.length > 1 ? `<span class="video-badge-tr">${parts.length} Parts</span>` : '';
+  const durLabel = formatDur(v.duration_seconds);
+  const catName = v.categories?.name || 'DesiXplay';
+  const safeThumb = escapeHtml(v.thumbnail_url || '/assets/images/og-cover.svg');
   let srcOrigin = '';
-  if (s.source_url) {
-    try { srcOrigin = new URL(s.source_url).origin; } catch {}
+  if (v.source_url) {
+    try { srcOrigin = new URL(v.source_url).origin; } catch {}
   }
   const safeOrigin = escapeHtml(srcOrigin);
-  const href = `/watch?v=${encodeURIComponent(s.slug || s.id)}`;
+  const href = `/watch?v=${encodeURIComponent(v.slug || v.id)}`;
   const eager = idx < 4 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
-  const altText = `${s.title} - ${ottLabel} Uncut Web Series | UncutMoza`;
+  const altText = `${v.title} - ${catName} HD Video | DesiXplay.site`;
 
   return `
     <a class="video-card" href="${href}">
       <div class="video-thumb-wrap">
-        <img class="video-thumb" src="${safeThumb}" alt="${escapeHtml(altText)}" ${eager} decoding="async" onload="window.__umThumbFit&&window.__umThumbFit(this)" onerror="window.__umThumbErr&&window.__umThumbErr(this,'${safeThumb.replace(/'/g, '%27')}','${safeOrigin.replace(/'/g, '%27')}')" />
-        ${s.ott_network ? `<span class="badge badge-ott video-badge-tl">${escapeHtml(s.ott_network)}</span>` : ''}
-        <span class="video-badge-br">${escapeHtml(epBadge)}</span>
+        <img class="video-thumb" src="${safeThumb}" alt="${escapeHtml(altText)}" ${eager} decoding="async" onload="window.__dxThumbFit&&window.__dxThumbFit(this)" onerror="window.__dxThumbErr&&window.__dxThumbErr(this,'${safeThumb.replace(/'/g, '%27')}','${safeOrigin.replace(/'/g, '%27')}')" />
+        ${vipBadge}
+        ${partsChip}
+        <span class="video-badge-bl">${escapeHtml(durLabel)}</span>
       </div>
       <div class="video-body">
-        <div class="video-title">${escapeHtml(s.title)}</div>
+        <div class="video-title">${escapeHtml(v.title)}</div>
         <div class="video-meta">
-          <span>👁 ${formatViewsCompact(s.views_count)}</span>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.categories?.name || ottLabel)}</span>
+          <span>👁 ${Number(v.views_count || 0).toLocaleString()}</span>
+          <span style="color:var(--accent-magenta);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(catName)}</span>
         </div>
       </div>
     </a>
@@ -78,24 +87,28 @@ function renderSsrSeriesCard(s, idx = 99) {
 
 async function getSeoConfig(db) {
   try {
-    const { data } = await db.selectOne('site_settings', { filters: { key: 'eq.seo_config' } });
+    const { data } = await db.selectOne('site_settings', {
+      filters: { key: 'eq.seo_config' },
+    });
     return data?.value || {};
   } catch {
     return {};
   }
 }
 
-function getVerificationTag(seoCfg, env) {
-  const code = sanitizeText(seoCfg?.google_verification || env.GOOGLE_SITE_VERIFICATION || '', 120);
-  return code ? `<meta name="google-site-verification" content="${escapeAttr(code)}" />\n` : '';
-}
-
 router.get('/api/health', async () =>
-  jsonResponse({ ok: true, service: 'uncutmoza-worker', timestamp: new Date().toISOString() })
+  jsonResponse({
+    ok: true,
+    service: 'desixplay-worker',
+    timestamp: new Date().toISOString(),
+  })
 );
 
 registerAuthRoutes(router);
-registerSeriesRoutes(router);
+registerUserRoutes(router);
+registerVideoRoutes(router);
+registerPremiumRoutes(router);
+registerPaymentRoutes(router);
 registerAdminRoutes(router);
 registerTelegramRoutes(router);
 
@@ -106,20 +119,25 @@ async function handleRobotsTxt(origin) {
     `Disallow: /api/\n` +
     `Disallow: /telegram/\n` +
     `Disallow: /admin\n` +
-    `Disallow: /login\n` +
+    `Disallow: /dashboard\n` +
+    `Disallow: /profile\n` +
+    `Disallow: /purchase\n` +
     `Sitemap: ${origin}/sitemap.xml\n`;
 
   return new Response(body, {
     status: 200,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    },
   });
 }
 
-async function fetchPublishedSeriesForSitemap(db) {
+async function fetchPublishedVideosForSitemap(db) {
   const all = [];
   for (let page = 0; page < 3; page += 1) {
-    const { data } = await db.select('series', {
-      select: 'id,slug,title,description,ott_network,thumbnail_url,source_url,duration_seconds,updated_at,created_at,categories(name),series_tags(tags(name))',
+    const { data } = await db.select('videos', {
+      select: 'id,slug,title,description,thumbnail_url,source_url,duration_seconds,updated_at,created_at,categories(name),video_tags(tags(name))',
       filters: { is_published: 'eq.true' },
       order: 'created_at.desc',
       limit: 1000,
@@ -133,8 +151,8 @@ async function fetchPublishedSeriesForSitemap(db) {
 }
 
 async function handleDynamicSitemap(origin, db) {
-  const [seriesList, { data: categories }] = await Promise.all([
-    fetchPublishedSeriesForSitemap(db),
+  const [videos, { data: categories }] = await Promise.all([
+    fetchPublishedVideosForSitemap(db),
     db.select('categories', {
       select: 'slug,updated_at',
       filters: { is_active: 'eq.true' },
@@ -147,6 +165,7 @@ async function handleDynamicSitemap(origin, db) {
     { path: '/', priority: '1.0', freq: 'hourly' },
     { path: '/videos', priority: '0.9', freq: 'hourly' },
     { path: '/categories', priority: '0.8', freq: 'daily' },
+    { path: '/premium', priority: '0.8', freq: 'weekly' },
     { path: '/contact', priority: '0.5', freq: 'monthly' },
     { path: '/terms', priority: '0.4', freq: 'monthly' },
     { path: '/privacy', priority: '0.4', freq: 'monthly' },
@@ -172,30 +191,30 @@ async function handleDynamicSitemap(origin, db) {
         `    <loc>${escapeXml(`${origin}/videos?category=${encodeURIComponent(c.slug)}`)}</loc>\n` +
         (lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : '') +
         `    <changefreq>daily</changefreq>\n` +
-        `    <priority>0.75</priority>\n` +
+        `    <priority>0.7</priority>\n` +
         `  </url>`
     );
   }
 
-  for (const s of seriesList) {
-    const watchUrl = `${origin}/watch?v=${encodeURIComponent(s.slug || s.id)}`;
-    const lastmod = s.updated_at || s.created_at ? new Date(s.updated_at || s.created_at).toISOString() : '';
-    const title = escapeXml((s.title || 'UncutMoza Web Series').slice(0, 100));
-    const desc = escapeXml((s.description || `Watch ${s.title} all episodes free on UncutMoza.`).slice(0, 300));
-    let thumbRaw = s.thumbnail_url || '';
-    if (s.source_url && thumbRaw && !thumbRaw.startsWith('/')) {
+  for (const v of videos) {
+    const watchUrl = `${origin}/watch?v=${encodeURIComponent(v.slug || v.id)}`;
+    const lastmod = v.updated_at || v.created_at ? new Date(v.updated_at || v.created_at).toISOString() : '';
+    const title = escapeXml((v.title || 'DesiXplay Video').slice(0, 100));
+    const desc = escapeXml((v.description || v.title || 'Watch on DesiXplay.site').slice(0, 300));
+    let thumbRaw = v.thumbnail_url || '';
+    if (v.source_url && thumbRaw && !thumbRaw.startsWith('/')) {
       try {
-        const srcOrig = new URL(s.source_url).origin;
+        const srcOrig = new URL(v.source_url).origin;
         thumbRaw = `${origin}/api/media/thumb?u=${encodeURIComponent(thumbRaw)}&r=${encodeURIComponent(srcOrig)}`;
       } catch {}
     } else if (thumbRaw.startsWith('/')) {
       thumbRaw = `${origin}${thumbRaw}`;
     }
     const thumb = thumbRaw ? escapeXml(thumbRaw) : '';
-    const dur = Number(s.duration_seconds) > 0 ? Number(s.duration_seconds) : 0;
-    const catTag = s.categories?.name ? `      <video:category>${escapeXml(s.categories.name)}</video:category>\n` : '';
-    const vTags = (s.series_tags || [])
-      .map((st) => st.tags?.name)
+    const dur = Number(v.duration_seconds) > 0 ? Number(v.duration_seconds) : 0;
+    const catTag = v.categories?.name ? `      <video:category>${escapeXml(v.categories.name)}</video:category>\n` : '';
+    const vTags = (v.video_tags || [])
+      .map((vt) => vt.tags?.name)
       .filter(Boolean)
       .slice(0, 5)
       .map((t) => `      <video:tag>${escapeXml(t)}</video:tag>\n`)
@@ -206,7 +225,7 @@ async function handleDynamicSitemap(origin, db) {
         `    <loc>${escapeXml(watchUrl)}</loc>\n` +
         (lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : '') +
         `    <changefreq>weekly</changefreq>\n` +
-        `    <priority>0.85</priority>\n` +
+        `    <priority>0.8</priority>\n` +
         (thumb
           ? `    <video:video>\n` +
             `      <video:thumbnail_loc>${thumb}</video:thumbnail_loc>\n` +
@@ -246,28 +265,44 @@ async function handleSsrHomePage(request, baseOrigin, env) {
 
   try {
     const db = createDb(env);
-    const [{ data: seriesList, count }, seoCfg] = await Promise.all([
-      db.select('series', {
-        select: 'id,title,slug,ott_network,thumbnail_url,source_url,duration_seconds,views_count,episodes,categories(id,name,slug)',
+    const [{ data: videos, count }, { data: categories }, seoCfg] = await Promise.all([
+      db.select('videos', {
+        select: 'id,title,slug,thumbnail_url,source_url,duration_seconds,quality,access_level,views_count,parts,categories(id,name,slug)',
         filters: { is_published: 'eq.true' },
         order: 'created_at.desc,id.desc',
         limit: 24,
         countExact: true,
       }),
+      db.select('categories', {
+        select: 'id,name,slug,is_premium_only',
+        filters: { is_active: 'eq.true' },
+        order: 'sort_order.asc,name.asc',
+        limit: 40,
+      }),
       getSeoConfig(db),
     ]);
 
     const homeSeo = seoCfg?.pages?.home || {};
-    const seoTitle = homeSeo.title || 'UncutMoza — Free Desi XXX Web Series, Ullu & Hot Web Series Online';
-    const seoDesc = homeSeo.description || 'Watch and download Desi uncut web series, Ullu web series, PrimeShots, and hot web series all episodes in one place free on UncutMoza.';
-    const seoKeywords = homeSeo.keywords || 'UncutMoza, Uncut Web Series, Ullu Web Series, Desi Web Series, Hot Web Series, All Episodes in One Place';
+    const seoTitle = homeSeo.title || 'DesiXplay.site — Free Hindi Web Series, Bold Shorts & HD Videos';
+    const seoDesc = homeSeo.description || 'Watch free HD Hindi web series, Desi vertical shorts, romantic drama, uncut originals, and exclusive VIP videos streaming fast on DesiXplay.site.';
+    const seoKeywords = homeSeo.keywords || 'DesiXplay, DesiXplay.site, Hindi Web Series, Desi Shorts, Romantic HD Clips, Uncut Originals, Indian Couple Drama, South HD Reels';
 
-    const cardsHtml = (seriesList || []).map((s, idx) => renderSsrSeriesCard(s, idx)).join('');
+    const catsHtml =
+      '<a href="/videos" class="pill-btn active">All Videos</a>' +
+      (categories || [])
+        .map(
+          (c) =>
+            `<a href="/videos?category=${encodeURIComponent(c.slug)}" class="pill-btn">${c.is_premium_only ? '💎 ' : ''}${escapeHtml(c.name)}</a>`
+        )
+        .join('');
+
+    const cardsHtml = (videos || []).map((v, idx) => renderSsrVideoCard(v, idx)).join('');
 
     const websiteSchema = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'WebSite',
-      name: 'UncutMoza',
+      name: 'DesiXplay.site',
+      alternateName: 'DesiXplay',
       url: `${baseOrigin}/`,
       potentialAction: {
         '@type': 'SearchAction',
@@ -284,28 +319,36 @@ async function handleSsrHomePage(request, baseOrigin, env) {
       description: seoDesc,
       mainEntity: {
         '@type': 'ItemList',
-        numberOfItems: count || (seriesList || []).length,
-        itemListElement: (seriesList || []).slice(0, 12).map((s, i) => ({
+        numberOfItems: count || (videos || []).length,
+        itemListElement: (videos || []).slice(0, 12).map((v, i) => ({
           '@type': 'ListItem',
           position: i + 1,
-          url: `${baseOrigin}/watch?v=${encodeURIComponent(s.slug || s.id)}`,
-          name: s.title,
+          url: `${baseOrigin}/watch?v=${encodeURIComponent(v.slug || v.id)}`,
+          name: v.title,
         })),
       },
     }).replace(/</g, '\\u003c');
-
-    const headExtras =
-      getVerificationTag(seoCfg, env) +
-      `<link rel="canonical" href="${escapeAttr(baseOrigin)}/" />\n` +
-      `<script type="application/ld+json">${websiteSchema}</script>\n` +
-      `<script type="application/ld+json">${itemListJsonLd}</script>\n`;
 
     const rewritten = new HTMLRewriter()
       .on('title', { element(el) { el.setInnerContent(seoTitle); } })
       .on('meta[name="description"]', { element(el) { el.setAttribute('content', seoDesc); } })
       .on('meta[name="keywords"]', { element(el) { el.setAttribute('content', seoKeywords); } })
-      .on('head', { element(el) { el.append(headExtras, { html: true }); } })
-      .on('#latest-series-grid', {
+      .on('head', {
+        element(el) {
+          el.append(
+            `<script type="application/ld+json">${websiteSchema}</script>\n` +
+            `<script type="application/ld+json">${itemListJsonLd}</script>\n`,
+            { html: true }
+          );
+        },
+      })
+      .on('#home-categories', {
+        element(el) {
+          el.setAttribute('data-ssr', '1');
+          el.setInnerContent(catsHtml, { html: true });
+        },
+      })
+      .on('#latest-videos-grid', {
         element(el) {
           el.setAttribute('data-ssr', '1');
           if (cardsHtml) el.setInnerContent(cardsHtml, { html: true });
@@ -314,7 +357,7 @@ async function handleSsrHomePage(request, baseOrigin, env) {
       .transform(assetRes);
 
     const headers = new Headers(rewritten.headers);
-    headers.set('Cache-Control', 'public, max-age=10, s-maxage=20');
+    headers.set('Cache-Control', 'public, max-age=5, s-maxage=10');
     return new Response(rewritten.body, { status: 200, headers });
   } catch {
     return assetRes;
@@ -333,35 +376,31 @@ async function handleSsrWatchPage(request, url, baseOrigin, env) {
   try {
     const db = createDb(env);
     const filterKey = isValidUuid(slugOrId) ? 'id' : 'slug';
-    const [{ data: item }, seoCfg] = await Promise.all([
-      db.selectOne('series', {
-        select: 'id,title,slug,description,ott_network,cast_names,thumbnail_url,source_url,duration_seconds,episodes,is_published,created_at,categories(name,slug),series_tags(tags(name,slug))',
-        filters: { [filterKey]: `eq.${slugOrId}`, is_published: 'eq.true' },
-      }),
-      getSeoConfig(db),
-    ]);
+    const { data: video } = await db.selectOne('videos', {
+      select: 'id,title,slug,description,thumbnail_url,source_url,duration_seconds,is_published,created_at,categories(name,slug),video_tags(tags(name,slug))',
+      filters: { [filterKey]: `eq.${slugOrId}`, is_published: 'eq.true' },
+    });
 
-    if (!item) return assetRes;
+    if (!video) return assetRes;
 
-    const catName = item.categories?.name || item.ott_network || 'Web Series';
-    const catSlug = item.categories?.slug || '';
-    const epCount = Array.isArray(item.episodes) && item.episodes.length > 0 ? item.episodes.length : 1;
-    const seoTitle = `${item.title} (${epCount > 1 ? `All ${epCount} Episodes` : 'Full HD'}) — UncutMoza`;
+    const catName = video.categories?.name || 'Videos';
+    const catSlug = video.categories?.slug || '';
+    const seoTitle = `${video.title} — Watch HD on DesiXplay.site`;
     const seoDesc = sanitizeText(
-      item.description || `Watch and download ${item.title} (${catName}) all episodes free in HD on UncutMoza.`,
+      video.description || `Watch ${video.title} (${catName}) streaming free in HD on DesiXplay.site.`,
       160
     );
-    const tagObjs = (item.series_tags || []).map((st) => st.tags).filter(Boolean);
-    const seoKeywords = [item.title, item.ott_network, catName, ...tagObjs.map((t) => t.name), 'UncutMoza', 'Uncut Web Series', 'Free Download']
+    const tagObjs = (video.video_tags || []).map((vt) => vt.tags).filter(Boolean);
+    const seoKeywords = [video.title, catName, ...tagObjs.map((t) => t.name), 'DesiXplay', 'DesiXplay.site', 'Hindi Web Series', 'HD Streaming']
       .filter(Boolean)
       .join(', ');
-    const canonicalUrl = `${baseOrigin}/watch?v=${encodeURIComponent(item.slug || item.id)}`;
+    const canonicalUrl = `${baseOrigin}/watch?v=${encodeURIComponent(video.slug || video.id)}`;
 
-    let seoImage = item.thumbnail_url || `${baseOrigin}/assets/images/og-cover.svg`;
-    if (item.source_url && item.thumbnail_url) {
+    let seoImage = video.thumbnail_url || `${baseOrigin}/assets/images/og-cover.svg`;
+    if (video.source_url && video.thumbnail_url) {
       try {
-        const srcOrig = new URL(item.source_url).origin;
-        seoImage = `${baseOrigin}/api/media/thumb?u=${encodeURIComponent(item.thumbnail_url)}&r=${encodeURIComponent(srcOrig)}`;
+        const srcOrig = new URL(video.source_url).origin;
+        seoImage = `${baseOrigin}/api/media/thumb?u=${encodeURIComponent(video.thumbnail_url)}&r=${encodeURIComponent(srcOrig)}`;
       } catch {}
     }
 
@@ -369,8 +408,8 @@ async function handleSsrWatchPage(request, url, baseOrigin, env) {
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseOrigin}/` },
       ...(catSlug
         ? [{ '@type': 'ListItem', position: 2, name: catName, item: `${baseOrigin}/videos?category=${encodeURIComponent(catSlug)}` }]
-        : [{ '@type': 'ListItem', position: 2, name: 'Web Series', item: `${baseOrigin}/videos` }]),
-      { '@type': 'ListItem', position: 3, name: item.title, item: canonicalUrl },
+        : [{ '@type': 'ListItem', position: 2, name: 'Videos', item: `${baseOrigin}/videos` }]),
+      { '@type': 'ListItem', position: 3, name: video.title, item: canonicalUrl },
     ];
 
     const breadcrumbJsonLd = JSON.stringify({
@@ -379,58 +418,48 @@ async function handleSsrWatchPage(request, url, baseOrigin, env) {
       itemListElement: breadcrumbItems,
     }).replace(/</g, '\\u003c');
 
-    const seriesJsonLd = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'TVSeries',
-      name: item.title,
-      description: seoDesc,
-      image: seoImage,
-      numberOfEpisodes: epCount,
-      inLanguage: item.language || 'Hindi',
-      datePublished: item.created_at || new Date().toISOString(),
-    }).replace(/</g, '\\u003c');
-
     const videoJsonLd = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'VideoObject',
-      name: item.title,
+      name: video.title,
       description: seoDesc,
       thumbnailUrl: [seoImage],
-      uploadDate: item.created_at || new Date().toISOString(),
-      ...(Number(item.duration_seconds) > 0 ? { duration: `PT${Number(item.duration_seconds)}S` } : {}),
+      uploadDate: video.created_at || new Date().toISOString(),
+      ...(Number(video.duration_seconds) > 0 ? { duration: `PT${Number(video.duration_seconds)}S` } : {}),
     }).replace(/</g, '\\u003c');
 
     const breadcrumbHtml =
       `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> ` +
       (catSlug
         ? `<a href="/videos?category=${encodeURIComponent(catSlug)}">${escapeHtml(catName)}</a>`
-        : `<a href="/videos">Web Series</a>`) +
-      ` <span class="breadcrumb-sep">›</span> <span>${escapeHtml(item.title)}</span>`;
+        : `<a href="/videos">Videos</a>`) +
+      ` <span class="breadcrumb-sep">›</span> <span>${escapeHtml(video.title)}</span>`;
 
     const tagsHtml = tagObjs
-      .map((t) => `<a href="/videos?tag=${encodeURIComponent(t.slug)}" class="badge badge-ott">#${escapeHtml(t.name)}</a>`)
+      .map((t) => `<a href="/videos?tag=${encodeURIComponent(t.slug)}" class="badge badge-purple">#${escapeHtml(t.name)}</a>`)
       .join(' ');
 
     const extraHeadTags =
-      getVerificationTag(seoCfg, env) +
       `<meta name="keywords" content="${escapeAttr(seoKeywords)}" />\n` +
       `<meta property="og:title" content="${escapeAttr(seoTitle)}" />\n` +
       `<meta property="og:description" content="${escapeAttr(seoDesc)}" />\n` +
       `<meta property="og:image" content="${escapeAttr(seoImage)}" />\n` +
       `<meta property="og:url" content="${escapeAttr(canonicalUrl)}" />\n` +
       `<meta name="twitter:card" content="summary_large_image" />\n` +
+      `<meta name="twitter:title" content="${escapeAttr(seoTitle)}" />\n` +
+      `<meta name="twitter:description" content="${escapeAttr(seoDesc)}" />\n` +
+      `<meta name="twitter:image" content="${escapeAttr(seoImage)}" />\n` +
       `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" />\n` +
-      `<script id="um-breadcrumb-jsonld" type="application/ld+json">${breadcrumbJsonLd}</script>\n` +
-      `<script id="um-series-jsonld" type="application/ld+json">${seriesJsonLd}</script>\n` +
-      `<script id="um-video-jsonld" type="application/ld+json">${videoJsonLd}</script>\n`;
+      `<script id="dx-breadcrumb-jsonld" type="application/ld+json">${breadcrumbJsonLd}</script>\n` +
+      `<script id="dx-video-jsonld" type="application/ld+json">${videoJsonLd}</script>\n`;
 
     const rewritten = new HTMLRewriter()
       .on('title', { element(el) { el.setInnerContent(seoTitle); } })
       .on('meta[name="description"]', { element(el) { el.setAttribute('content', seoDesc); } })
       .on('head', { element(el) { el.append(extraHeadTags, { html: true }); } })
       .on('#watch-breadcrumb', { element(el) { el.setInnerContent(breadcrumbHtml, { html: true }); } })
-      .on('#watch-title', { element(el) { el.setInnerContent(item.title); } })
-      .on('#watch-desc', { element(el) { el.setInnerContent(item.description || seoDesc); } })
+      .on('#watch-title', { element(el) { el.setInnerContent(video.title); } })
+      .on('#watch-desc', { element(el) { el.setInnerContent(video.description || seoDesc); } })
       .on('#watch-tags', { element(el) { if (tagsHtml) el.setInnerContent(tagsHtml, { html: true }); } })
       .transform(assetRes);
 
@@ -442,7 +471,7 @@ async function handleSsrWatchPage(request, url, baseOrigin, env) {
   }
 }
 
-async function handleSsrBrowsePage(request, url, baseOrigin, env) {
+async function handleSsrVideosPage(request, url, baseOrigin, env) {
   const assetRes = await env.ASSETS.fetch(request);
   if (assetRes.status !== 200 || !(assetRes.headers.get('content-type') || '').includes('text/html')) {
     return assetRes;
@@ -450,20 +479,23 @@ async function handleSsrBrowsePage(request, url, baseOrigin, env) {
 
   const catSlug = sanitizeText(url.searchParams.get('category') || '', 80);
   const tagSlug = sanitizeText(url.searchParams.get('tag') || '', 80);
-  const ott = sanitizeText(url.searchParams.get('ott') || '', 50);
   const pageNum = Number.parseInt(url.searchParams.get('page') || '1', 10) || 1;
 
   try {
     const db = createDb(env);
     const seoCfg = await getSeoConfig(db);
-    const browseCfg = seoCfg?.pages?.videos || {};
+    const videosPageCfg = seoCfg?.pages?.videos || {};
 
-    let seoTitle = browseCfg.title || 'All Uncut Web Series & Full Episodes — UncutMoza';
-    let seoDesc = browseCfg.description || 'Browse all Desi, Ullu, PrimeShots, Nuefliks, and hot uncut web series free to watch and download on UncutMoza.';
-    let seoKeywords = browseCfg.keywords || 'UncutMoza, Web Series, Hindi Uncut Series, Full Episodes Free';
-    let heading = '🎬 All Web Series';
+    let seoTitle = videosPageCfg.title || 'Video Library — DesiXplay.site';
+    let seoDesc = videosPageCfg.description || 'Explore all free and VIP HD Hindi web series, shorts, and exclusive videos on DesiXplay.site.';
+    let seoKeywords = videosPageCfg.keywords || 'DesiXplay videos, Hindi web series, Desi shorts, HD streaming';
+    let heading = '🎬 Video Library';
     let canonicalUrl = `${baseOrigin}/videos`;
-    let breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <span>All Web Series</span>`;
+    let breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <span>Videos</span>`;
+    const bcItems = [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseOrigin}/` },
+      { '@type': 'ListItem', position: 2, name: 'Videos', item: `${baseOrigin}/videos` },
+    ];
 
     if (catSlug) {
       const { data: cat } = await db.selectOne('categories', {
@@ -471,24 +503,22 @@ async function handleSsrBrowsePage(request, url, baseOrigin, env) {
         filters: { slug: `eq.${catSlug}`, is_active: 'eq.true' },
       });
       if (cat) {
-        seoTitle = `${cat.name} Full Episodes Free — UncutMoza`;
-        seoDesc = sanitizeText(cat.description || `Watch and download ${cat.name} all episodes free in HD on UncutMoza.`, 160);
-        seoKeywords = `${cat.name}, ${cat.name} Free Download, UncutMoza, Web Series`;
-        heading = `🎬 ${cat.name}`;
+        const customCat = seoCfg?.categories?.[cat.slug] || {};
+        seoTitle = customCat.title || `${cat.name} HD Videos — DesiXplay.site`;
+        seoDesc = sanitizeText(customCat.description || cat.description || `Watch ${cat.name} HD clips, shorts, and full episodes on DesiXplay.site.`, 160);
+        seoKeywords = customCat.keywords || `${cat.name}, ${cat.name} HD, DesiXplay, Hindi Web Series`;
+        heading = `🎬 ${cat.name} Videos`;
         canonicalUrl = `${baseOrigin}/videos?category=${encodeURIComponent(cat.slug)}`;
         breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <a href="/categories">Categories</a> <span class="breadcrumb-sep">›</span> <span>${escapeHtml(cat.name)}</span>`;
+        bcItems.push({ '@type': 'ListItem', position: 3, name: cat.name, item: canonicalUrl });
       }
-    } else if (ott) {
-      seoTitle = `${ott} Web Series All Episodes Free — UncutMoza`;
-      seoDesc = `Stream and download all ${ott} uncut web series episodes in one place free on UncutMoza.`;
-      heading = `📺 ${ott} Series`;
-      canonicalUrl = `${baseOrigin}/videos?ott=${encodeURIComponent(ott)}`;
-      breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <span>${escapeHtml(ott)}</span>`;
     } else if (tagSlug) {
-      seoTitle = `#${tagSlug} Web Series — UncutMoza`;
-      heading = `🏷 #${tagSlug}`;
+      seoTitle = `#${tagSlug} Videos — DesiXplay.site`;
+      seoDesc = `Watch tagged #${tagSlug} HD videos and shorts on DesiXplay.site.`;
+      heading = `🏷 #${tagSlug} Videos`;
       canonicalUrl = `${baseOrigin}/videos?tag=${encodeURIComponent(tagSlug)}`;
-      breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <a href="/videos">Web Series</a> <span class="breadcrumb-sep">›</span> <span>#${escapeHtml(tagSlug)}</span>`;
+      breadcrumbHtml = `<a href="/">Home</a> <span class="breadcrumb-sep">›</span> <a href="/videos">Videos</a> <span class="breadcrumb-sep">›</span> <span>#${escapeHtml(tagSlug)}</span>`;
+      bcItems.push({ '@type': 'ListItem', position: 3, name: `#${tagSlug}`, item: canonicalUrl });
     }
 
     if (pageNum > 1) {
@@ -496,12 +526,22 @@ async function handleSsrBrowsePage(request, url, baseOrigin, env) {
       canonicalUrl += (canonicalUrl.includes('?') ? '&' : '?') + `page=${pageNum}`;
     }
 
+    const bcJsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: bcItems,
+    }).replace(/</g, '\\u003c');
+
     const rewritten = new HTMLRewriter()
       .on('title', { element(el) { el.setInnerContent(seoTitle); } })
       .on('meta[name="description"]', { element(el) { el.setAttribute('content', seoDesc); } })
       .on('meta[name="keywords"]', { element(el) { el.setAttribute('content', seoKeywords); } })
       .on('link[rel="canonical"]', { element(el) { el.setAttribute('href', canonicalUrl); } })
-      .on('head', { element(el) { el.append(getVerificationTag(seoCfg, env), { html: true }); } })
+      .on('head', {
+        element(el) {
+          el.append(`<script type="application/ld+json">${bcJsonLd}</script>\n`, { html: true });
+        },
+      })
       .on('#videos-breadcrumb', { element(el) { el.setInnerContent(breadcrumbHtml, { html: true }); } })
       .on('h1.section-title', { element(el) { el.setInnerContent(heading); } })
       .transform(assetRes);
@@ -524,12 +564,11 @@ async function handleSsrStaticSeoPage(request, pageKey, env) {
     const db = createDb(env);
     const seoCfg = await getSeoConfig(db);
     const pageMeta = seoCfg?.pages?.[pageKey] || {};
-    let rewriter = new HTMLRewriter().on('head', {
-      element(el) {
-        const tag = getVerificationTag(seoCfg, env);
-        if (tag) el.append(tag, { html: true });
-      },
-    });
+    if (!pageMeta.title && !pageMeta.description && !pageMeta.keywords) {
+      return assetRes;
+    }
+
+    let rewriter = new HTMLRewriter();
     if (pageMeta.title) rewriter = rewriter.on('title', { element(el) { el.setInnerContent(pageMeta.title); } });
     if (pageMeta.description) rewriter = rewriter.on('meta[name="description"]', { element(el) { el.setAttribute('content', pageMeta.description); } });
     if (pageMeta.keywords) rewriter = rewriter.on('meta[name="keywords"]', { element(el) { el.setAttribute('content', pageMeta.keywords); } });
@@ -578,11 +617,15 @@ export default {
     }
 
     if (url.pathname === '/videos' || url.pathname === '/videos.html') {
-      return handleSsrBrowsePage(request, url, baseOrigin, env);
+      return handleSsrVideosPage(request, url, baseOrigin, env);
     }
 
     if (url.pathname === '/categories' || url.pathname === '/categories.html') {
       return handleSsrStaticSeoPage(request, 'categories', env);
+    }
+
+    if (url.pathname === '/premium' || url.pathname === '/premium.html') {
+      return handleSsrStaticSeoPage(request, 'premium', env);
     }
 
     if (url.pathname.startsWith('/api/') || url.pathname === '/telegram/webhook') {
@@ -602,10 +645,12 @@ export default {
         return withSecurityHeaders(response, corsHeaders);
       } catch (err) {
         console.error('Worker unhandled error:', err);
-        return withSecurityHeaders(
-          errorResponse(err?.message || 'Internal server error.', 500, 'INTERNAL_ERROR'),
-          corsHeaders
+        const errResp = errorResponse(
+          err?.message || 'Internal server error.',
+          500,
+          'INTERNAL_ERROR'
         );
+        return withSecurityHeaders(errResp, corsHeaders);
       }
     }
 
@@ -621,13 +666,12 @@ export default {
       (async () => {
         try {
           const db = createDb(env);
-          const origin = env.SITE_URL ? env.SITE_URL.replace(/\/+$/, '') : 'https://uncutmoza.com';
-          const syncRes = await runSitemapSync(db, { force: false, origin });
-          if (syncRes?.imported > 0) {
-            const safeSummary = String(syncRes.summary || '').replace(/([_*`\[])/g, '\\$1');
-            await notifyTelegramAdmins(env, `🔄 *Auto-Sync Update*\n${safeSummary}`);
-          }
-          console.log('Scheduled sitemap sync:', syncRes);
+          const origin = env.SITE_URL ? env.SITE_URL.replace(/\/+$/, '') : 'https://desixplay.site';
+          const [{ data: expData }, syncRes] = await Promise.all([
+            db.rpc('expire_overdue_memberships', {}),
+            runSitemapSync(db, { force: false, origin }),
+          ]);
+          console.log('Scheduled tasks:', { expData, syncRes });
         } catch (err) {
           console.error('Scheduled cron error:', err);
         }
